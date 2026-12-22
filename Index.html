@@ -1,0 +1,252 @@
+
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#101012">
+<title>FOCUS</title>
+<style>
+*{box-sizing:border-box}
+body{
+margin:0;background:#101012;color:white;
+font-family:-apple-system,BlinkMacSystemFont,sans-serif;
+padding:calc(20px + env(safe-area-inset-top)) 20px 110px
+}
+h1{font-size:34px;letter-spacing:4px}
+p{color:#aaa}
+.card{background:#1d1d21;border-radius:20px;padding:18px;margin:14px 0}
+input,select,button{font:inherit;border:0;border-radius:12px;padding:14px}
+input,select{background:#29292f;color:white;width:100%;margin-bottom:10px}
+button{background:#c5f36b;color:#111;font-weight:bold}
+.add{width:100%}
+nav{position:fixed;bottom:0;left:0;right:0;background:#1b1b20;display:flex;padding:12px 4px calc(12px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:none;color:#999;font-size:12px;padding:8px 2px}
+nav button.active{color:#c5f36b}
+.task{display:flex;align-items:center;gap:12px;padding:15px 0;border-bottom:1px solid #333}
+.task input{width:22px;height:22px;margin:0;accent-color:#c5f36b}
+.task span{flex:1;overflow-wrap:anywhere}
+.done{text-decoration:line-through;color:#777}
+.delete{background:none;color:#ff7777}
+.priority{font-size:12px;color:#c5f36b}
+.timer{font-size:65px;text-align:center;font-weight:bold;margin:35px 0}
+.center{text-align:center}
+.progress{height:9px;background:#333;border-radius:10px;overflow:hidden}
+.bar{height:100%;background:#c5f36b}
+.big{font-size:40px;font-weight:bold;color:#c5f36b}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1>FOCUS.</h1>
+<p id="date"></p>
+
+<section id="today">
+<h2>Сьогодні</h2>
+<div class="card">
+<p id="summary"></p>
+<div class="progress"><div class="bar" id="progress"></div></div>
+</div>
+<div class="card">
+<input id="taskName" placeholder="Нова справа">
+<select id="priority">
+<option>Звичайний пріоритет</option>
+<option>Високий пріоритет</option>
+<option>Низький пріоритет</option>
+</select>
+<button class="add" onclick="addTask()">+ Додати справу</button>
+</div>
+<div class="card" id="tasks"></div>
+</section>
+
+<section id="habits" hidden>
+<h2>Мої звички</h2>
+<div class="card">
+<input id="habitName" placeholder="Нова звичка">
+<button class="add" onclick="addHabit()">+ Додати звичку</button>
+</div>
+<div class="card" id="habitList"></div>
+</section>
+
+<section id="focus" hidden>
+<h2>Концентрація</h2>
+<div class="card center">
+<select id="duration" onchange="resetTimer()">
+<option value="25">25 хвилин</option>
+<option value="45">45 хвилин</option>
+<option value="60">60 хвилин</option>
+<option value="5">5 хвилин — перерва</option>
+</select>
+<div class="timer" id="clock">25:00</div>
+<button id="start" onclick="toggleTimer()">Почати</button>
+<button onclick="resetTimer()">Скинути</button>
+</div>
+</section>
+
+<section id="stats" hidden>
+<h2>Статистика</h2>
+<div class="card">
+<p>Виконано справ за весь час</p>
+<div class="big" id="totalDone">0</div>
+</div>
+<div class="card">
+<p>Хвилин концентрації</p>
+<div class="big" id="focusMinutes">0</div>
+</div>
+<div class="card">
+<p>Звички виконано сьогодні</p>
+<div class="big" id="habitsDone">0</div>
+</div>
+</section>
+
+<nav>
+<button class="active" onclick="openTab('today',this)">✓<br>Сьогодні</button>
+<button onclick="openTab('habits',this)">◎<br>Звички</button>
+<button onclick="openTab('focus',this)">◷<br>Фокус</button>
+<button onclick="openTab('stats',this)">▥<br>Статистика</button>
+</nav>
+
+<script>
+const $=id=>document.getElementById(id);
+function day(){
+const d=new Date();
+return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+}
+let data;
+try{
+data=JSON.parse(localStorage.getItem('focusData'));
+}catch(e){}
+data=data||{tasks:[],habits:[],completed:0,minutes:0};
+
+function save(){
+localStorage.setItem('focusData',JSON.stringify(data));
+render();
+}
+function openTab(id,btn){
+document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==id);
+document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+btn.classList.add('active');
+render();
+}
+function addTask(){
+const name=$('taskName').value.trim();
+if(!name)return;
+data.tasks.push({name,priority:$('priority').value,done:false,date:day()});
+$('taskName').value='';
+save();
+}
+function addHabit(){
+const name=$('habitName').value.trim();
+if(!name)return;
+data.habits.push({name,dates:[]});
+$('habitName').value='';
+save();
+}
+function makeRow(container,name,checked,onChange,onDelete,priority){
+const row=document.createElement('div');
+row.className='task';
+const check=document.createElement('input');
+check.type='checkbox';
+check.checked=checked;
+check.onchange=()=>onChange(check.checked);
+const label=document.createElement('span');
+label.textContent=name;
+if(checked)label.className='done';
+if(priority){
+const p=document.createElement('div');
+p.className='priority';
+p.textContent=priority;
+label.appendChild(p);
+}
+const del=document.createElement('button');
+del.className='delete';
+del.textContent='×';
+del.onclick=onDelete;
+row.append(check,label,del);
+container.appendChild(row);
+}
+function render(){
+$('date').textContent=new Date().toLocaleDateString('uk-UA',{
+weekday:'long',day:'numeric',month:'long'
+});
+$('tasks').replaceChildren();
+const visible=data.tasks.filter(t=>!t.done||t.completedDate===day());
+visible.forEach(t=>{
+makeRow($('tasks'),t.name,t.done,v=>{
+t.done=v;
+t.completedDate=v?day():null;
+data.completed=Math.max(0,data.completed+(v?1:-1));
+save();
+},()=>{
+data.tasks.splice(data.tasks.indexOf(t),1);
+save();
+},t.priority);
+});
+if(!visible.length)$('tasks').textContent='Поки немає справ.';
+const done=visible.filter(t=>t.done).length;
+$('summary').textContent=`Виконано ${done} з ${visible.length}`;
+$('progress').style.width=(visible.length?done/visible.length*100:0)+'%';
+$('habitList').replaceChildren();
+data.habits.forEach(h=>{
+makeRow($('habitList'),h.name,h.dates.includes(day()),v=>{
+h.dates=h.dates.filter(d=>d!==day());
+if(v)h.dates.push(day());
+save();
+},()=>{
+data.habits.splice(data.habits.indexOf(h),1);
+save();
+});
+});
+if(!data.habits.length)$('habitList').textContent='Додай свою першу звичку.';
+$('totalDone').textContent=data.completed;
+$('focusMinutes').textContent=data.minutes;
+$('habitsDone').textContent=data.habits.filter(h=>h.dates.includes(day())).length;
+}
+let remaining=1500,end=0,running=false;
+function showClock(){
+$('clock').textContent=
+String(Math.floor(remaining/60)).padStart(2,'0')+':'+
+String(remaining%60).padStart(2,'0');
+}
+function toggleTimer(){
+if(running){
+tick();
+running=false;
+$('start').textContent=remaining?'Продовжити':'Почати';
+}else{
+if(remaining<=0)resetTimer();
+end=Date.now()+remaining*1000;
+running=true;
+$('start').textContent='Пауза';
+}
+}
+function resetTimer(){
+running=false;
+remaining=Number($('duration').value)*60;
+$('start').textContent='Почати';
+showClock();
+}
+function tick(){
+if(!running)return;
+remaining=Math.max(0,Math.ceil((end-Date.now())/1000));
+showClock();
+if(remaining===0){
+running=false;
+if(Number($('duration').value)!==5){
+data.minutes+=Number($('duration').value);
+save();
+}
+$('start').textContent='Почати';
+alert('Час вийшов!');
+}
+}
+setInterval(tick,250);
+document.addEventListener('visibilitychange',()=>{
+tick();
+render();
+});
+render();
+</script>
+</body>
+</html>
